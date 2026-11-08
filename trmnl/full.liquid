@@ -1,0 +1,159 @@
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap">
+<style>
+  /* Designed at 1872 × 1404 (TRMNL X); --u scales every measurement to the render width.
+     Greys are all on the panel's 16 levels. */
+  .nb { --u: calc(100vw / 1872); position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; overflow: hidden; background: #FFFFFF; color: #000000; font-family: 'Inter', system-ui, sans-serif; }
+  .nb * { box-sizing: border-box; margin: 0; }
+  .nb-head { display: flex; justify-content: space-between; align-items: baseline; margin: 0 calc(80 * var(--u)); padding: calc(56 * var(--u)) 0 calc(20 * var(--u)); border-bottom: calc(3 * var(--u)) solid #000000; }
+  .nb-date { font-family: 'Newsreader', Georgia, serif; font-size: calc(38 * var(--u)); font-weight: 600; letter-spacing: -0.01em; }
+  .nb-times { display: flex; align-items: baseline; gap: calc(14 * var(--u)); font-size: calc(24 * var(--u)); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .nb-times .now { color: #444444; }
+  .nb-times .dot { color: #BBBBBB; }
+  .nb-times .next { color: #888888; }
+
+  .meta { display: flex; align-items: center; gap: calc(16 * var(--u)); font-size: calc(20 * var(--u)); font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: #777777; }
+  .chip { background: #000000; color: #FFFFFF; padding: calc(7 * var(--u)) calc(12 * var(--u)) calc(6 * var(--u)); letter-spacing: 0.14em; }
+  .hl { font-family: 'Newsreader', Georgia, serif; font-weight: 600; line-height: 1.1; letter-spacing: -0.01em; font-size: calc(var(--k, 1) * var(--h) * var(--u)); }
+  .sm { line-height: 1.42; font-size: calc(var(--k, 1) * var(--s) * var(--u)); }
+  .st { flex-shrink: 0; display: flex; flex-direction: column; gap: calc(12 * var(--u)); }
+
+  .world { flex: 1; min-height: 0; display: flex; gap: calc(64 * var(--u)); margin: 0 calc(80 * var(--u)); padding: calc(44 * var(--u)) 0 calc(48 * var(--u)); }
+  .col { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+  .col-l { flex: 1.65 1 0; }
+  .col-r { flex: 1 1 0; padding-left: calc(48 * var(--u)); border-left: calc(2 * var(--u)) solid #CCCCCC; }
+  .col .st + .st { margin-top: calc(34 * var(--u)); padding-top: calc(32 * var(--u)); border-top: calc(2 * var(--u)) solid #DDDDDD; }
+  .col-l .st + .st { border-top-color: #CCCCCC; }
+
+  /* Size and tone step down with importance. */
+  .r1 { --h: 74; --s: 32; gap: calc(18 * var(--u)); }
+  .r1 .hl { line-height: 1.04; letter-spacing: -0.015em; color: #000000; }
+  .r1 .sm { line-height: 1.4; color: #222222; }
+  .r1 .meta { color: #555555; }
+  .r2 { --h: 46; --s: 28; }
+  .r2 .hl { color: #111111; } .r2 .sm { color: #333333; }
+  .r3 { --h: 36; --s: 25; }
+  .r3 .hl { color: #222222; } .r3 .sm { color: #333333; }
+  .r4 { --h: 33; --s: 24; }
+  .r4 .hl { color: #333333; } .r4 .sm { color: #444444; } .r4 .meta { color: #888888; }
+  .r5 { --h: 31; --s: 24; }
+  .r5 .hl { color: #444444; } .r5 .sm { color: #555555; } .r5 .meta { color: #888888; }
+  /* Quiet days: two stories on the right get more room. */
+  .n4 .r3 { --h: 40; --s: 28; }
+  .n4 .r4 { --h: 37; --s: 27; }
+
+  .local { background: #DDDDDD; padding: calc(34 * var(--u)) calc(80 * var(--u)) calc(46 * var(--u)); display: flex; flex-direction: column; gap: calc(20 * var(--u)); }
+  .local-label { font-size: calc(20 * var(--u)); font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: #444444; }
+  .local-row { display: flex; gap: calc(56 * var(--u)); }
+  .local .st { flex: 1 1 0; min-width: 0; --h: 36; --s: 26; }
+  .local .hl { color: #000000; } .local .sm { color: #222222; } .local .meta { color: #555555; }
+  .local-rule { width: calc(2 * var(--u)); background: #AAAAAA; }
+
+  .err { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: calc(28 * var(--u)); margin: 0 calc(80 * var(--u)); padding-bottom: calc(120 * var(--u)); max-width: calc(1400 * var(--u)); }
+  .err .chip { align-self: flex-start; font-size: calc(20 * var(--u)); font-weight: 600; text-transform: uppercase; }
+  .err-status { font-family: 'Newsreader', Georgia, serif; font-size: calc(72 * var(--u)); font-weight: 600; line-height: 1.05; letter-spacing: -0.015em; }
+  .err-reason { font-size: calc(32 * var(--u)); line-height: 1.42; color: #444444; overflow-wrap: anywhere; }
+  .err-last { margin-top: calc(12 * var(--u)); padding-top: calc(28 * var(--u)); border-top: calc(2 * var(--u)) solid #DDDDDD; font-size: calc(24 * var(--u)); font-weight: 500; color: #888888; }
+</style>
+
+{% if error %}
+<div class="nb">
+  <header class="nb-head">
+    <span class="nb-date">{{ date }}</span>
+    <div class="nb-times">
+      <span class="now">failed {{ error.at }}</span>
+      {% if error.retry != "" %}<span class="dot">·</span><span class="next">next try {{ error.retry }}</span>{% endif %}
+    </div>
+  </header>
+  <section class="err">
+    <span class="chip">Error</span>
+    <h1 class="err-status">{{ error.status }}</h1>
+    <p class="err-reason">{{ error.reason }}</p>
+    {% if error.last != "" %}<p class="err-last">Last update {{ error.last }}</p>{% endif %}
+  </section>
+</div>
+{% else %}
+<div class="nb">
+  <header class="nb-head">
+    <span class="nb-date">{{ date }}</span>
+    <div class="nb-times">
+      <span class="now">{{ updated }}</span>
+      {% if next != "" %}<span class="dot">·</span><span class="next">next {{ next }}</span>{% endif %}
+    </div>
+  </header>
+
+  <section class="world {% if world.size < 5 %}n4{% endif %}">
+    <div class="col col-l">
+      {% for story in world limit: 2 %}
+        <article class="st r{{ forloop.index }}">
+          <div class="meta">{% if story.b %}<span class="chip">Breaking</span>{% endif %}<span>{{ story.src }} · {{ story.age }}</span></div>
+          <h2 class="hl">{{ story.h }}</h2>
+          <p class="sm">{{ story.s }}</p>
+        </article>
+      {% endfor %}
+    </div>
+    <div class="col col-r">
+      {% for story in world offset: 2 %}
+        <article class="st r{{ forloop.index | plus: 2 }}">
+          <div class="meta">{% if story.b %}<span class="chip">Breaking</span>{% endif %}<span>{{ story.src }} · {{ story.age }}</span></div>
+          <h2 class="hl">{{ story.h }}</h2>
+          <p class="sm">{{ story.s }}</p>
+        </article>
+      {% endfor %}
+    </div>
+  </section>
+
+  {% if local.size > 0 %}
+  <section class="local">
+    <span class="local-label">Melbourne</span>
+    <div class="local-row">
+      {% for story in local %}
+        {% unless forloop.first %}<div class="local-rule"></div>{% endunless %}
+        <article class="st">
+          <div class="meta">{% if story.b %}<span class="chip">Breaking</span>{% endif %}<span>{{ story.src }} · {{ story.age }}</span></div>
+          <h2 class="hl">{{ story.h }}</h2>
+          <p class="sm">{{ story.s }}</p>
+        </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+</div>
+
+<script>
+  // Scale each column's type so its stories fill the space exactly, keeping the
+  // right column's top headline smaller than the left column's second one.
+  (function () {
+    function fits(el) { return el.scrollHeight <= el.clientHeight + 1; }
+    function fit(el, lo, hi) {
+      el.style.setProperty('--k', hi);
+      if (fits(el)) return hi;
+      for (var i = 0; i < 14; i++) {
+        var mid = (lo + hi) / 2;
+        el.style.setProperty('--k', mid);
+        if (fits(el)) lo = mid; else hi = mid;
+      }
+      el.style.setProperty('--k', lo);
+      return lo;
+    }
+    function size(el, prop) { return el ? parseFloat(getComputedStyle(el).getPropertyValue(prop)) : 0; }
+    function run() {
+      var left = document.querySelector('.nb .col-l'), right = document.querySelector('.nb .col-r');
+      if (!left || !right) return;
+      var kLeft = fit(left, 0.6, 1.4);
+      var second = size(left.querySelector('.r2'), '--h'), third = size(right.querySelector('.r3'), '--h');
+      var cap = second && third ? Math.max(0.6, kLeft * second / third * 0.92) : 1.4;
+      fit(right, 0.6, Math.min(1.4, cap));
+    }
+    // Re-fit once the web fonts arrive; their metrics differ from the fallback's.
+    run();
+    if (document.fonts) {
+      document.fonts.ready.then(run);
+      document.fonts.addEventListener('loadingdone', run);
+    }
+    window.addEventListener('load', run);
+    window.addEventListener('resize', run);
+    setTimeout(run, 300);
+    setTimeout(run, 1500);
+  })();
+</script>
+{% endif %}

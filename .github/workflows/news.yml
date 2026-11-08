@@ -1,0 +1,49 @@
+name: News brief
+
+# Runs every 10 minutes across the UTC hours that can fall inside the active
+# windows in Melbourne (covering both AEST and AEDT); news.py decides from local
+# time whether to do a full refresh, a breaking-news check, or nothing.
+on:
+  schedule:
+    # Mon-Fri 7:00-7:40 local (Sun-Thu evening UTC)
+    - cron: "0,10,20,30 20,21 * * 0-4"
+    # Mon-Fri 17:00-23:00 local
+    - cron: "*/10 6-12 * * 1-5"
+    - cron: "0 13 * * 1-5"
+    # Sat-Sun 7:00-23:00 local
+    - cron: "*/10 20-23 * * 5,6"
+    - cron: "*/10 0-12 * * 0,6"
+    - cron: "0 13 * * 0,6"
+  workflow_dispatch:
+
+concurrency:
+  group: news
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: state.json
+          key: state-${{ github.run_id }}
+          restore-keys: state-
+      - run: python3 news.py
+        env:
+          MODE: ${{ github.event_name == 'workflow_dispatch' && 'full' || '' }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          TRMNL_WEBHOOK_URL: ${{ secrets.TRMNL_WEBHOOK_URL }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+          CHECK_MODEL: ${{ vars.CHECK_MODEL }}
+          MONTHLY_BUDGET: ${{ vars.MONTHLY_BUDGET }}
+          BREAKING_THRESHOLD: ${{ vars.BREAKING_THRESHOLD }}
+          MAX_BREAKING_RUNS: ${{ vars.MAX_BREAKING_RUNS }}
+          MAX_BYTES: ${{ vars.MAX_BYTES }}
+      - uses: actions/cache/save@v4
+        if: always() && hashFiles('state.json') != ''
+        with:
+          path: state.json
+          key: state-${{ github.run_id }}-${{ github.run_attempt }}
