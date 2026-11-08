@@ -130,11 +130,16 @@ Keep within these character limits (headline / summary):
 
 For each story also give "src": the outlet tag of the headline it is mainly based on (prefer
 Reuters for world stories), "age": that headline's age in hours as a whole number, and "b": true
-only for genuinely major news that broke in the last ~3 hours.
+only for genuinely major news that broke in the last ~3 hours, and "n": true if the story is not
+one of those on the previous screen (listed below), even if its wording has changed; when there is
+no previous screen, "n" is always false.
 
 Return JSON only, in this shape:
-{{"world": [{{"h": "...", "s": "...", "src": "Reuters", "age": 2, "b": false}}],
- "local": [{{"h": "...", "s": "...", "src": "ABC", "age": 1, "b": false}}]}}
+{{"world": [{{"h": "...", "s": "...", "src": "Reuters", "age": 2, "b": false, "n": true}}],
+ "local": [{{"h": "...", "s": "...", "src": "ABC", "age": 1, "b": false, "n": false}}]}}
+
+Previous screen:
+{previous}
 
 World headlines:
 {world}
@@ -359,6 +364,8 @@ def story(s, limits):
         "src": clip(s.get("src") or "", 12),
         "age": f"{age}h",
         "b": bool(s.get("b")),
+        # Breaking already marks a story as fresh, so it doesn't also get New.
+        "n": bool(s.get("n")) and not s.get("b"),
     }
 
 
@@ -449,6 +456,7 @@ def full_run(world, local, hint, model, webhook, now, max_bytes, state):
         hint=HINT.format(story=hint) if hint else "",
         world=format_headlines(world),
         local=format_headlines(local) or "(none)",
+        previous="\n".join(state.get("shown") or []) or "(none)",
     )
     result, cost = chat_json(prompt, model, 10000)
     state["spend"] += cost

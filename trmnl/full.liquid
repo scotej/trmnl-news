@@ -15,6 +15,7 @@
 
   .meta { display: flex; align-items: center; gap: calc(16 * var(--u)); font-size: calc(20 * var(--u)); font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: #777777; }
   .chip { background: #000000; color: #FFFFFF; padding: calc(7 * var(--u)) calc(12 * var(--u)) calc(6 * var(--u)); letter-spacing: 0.14em; }
+  .chip.new { background: #888888; }
   .hl { font-family: 'Newsreader', Georgia, serif; font-weight: 600; line-height: 1.1; letter-spacing: -0.01em; font-size: calc(var(--k, 1) * var(--h) * var(--u)); }
   .sm { line-height: 1.42; font-size: calc(var(--k, 1) * var(--s) * var(--u)); }
   .st { flex-shrink: 0; display: flex; flex-direction: column; gap: calc(12 * var(--u)); }
@@ -85,7 +86,7 @@
     <div class="col col-l">
       {% for story in world limit: 2 %}
         <article class="st r{{ forloop.index }}">
-          <div class="meta">{% if story.b %}<span class="chip">Breaking</span>{% endif %}<span>{{ story.src }} · {{ story.age }}</span></div>
+          <div class="meta">{% if story.b %}<span class="chip">Breaking</span>{% elsif story.n %}<span class="chip new">New</span>{% endif %}<span>{{ story.src }} · {{ story.age }}</span></div>
           <h2 class="hl">{{ story.h }}</h2>
           <p class="sm">{{ story.s }}</p>
         </article>
@@ -94,14 +95,14 @@
     <div class="col col-r">
       {% for story in world offset: 2 %}
         <article class="st r{{ forloop.index | plus: 2 }}">
-          <div class="meta">{% if story.b %}<span class="chip">Breaking</span>{% endif %}<span>{{ story.src }} · {{ story.age }}</span></div>
+          <div class="meta">{% if story.b %}<span class="chip">Breaking</span>{% elsif story.n %}<span class="chip new">New</span>{% endif %}<span>{{ story.src }} · {{ story.age }}</span></div>
           <h2 class="hl">{{ story.h }}</h2>
           <p class="sm">{{ story.s }}</p>
         </article>
       {% endfor %}
       {% for story in local limit: 1 %}
         <article class="st mel">
-          <div class="meta">{% if story.b %}<span class="chip">Breaking</span>{% endif %}<span>Melbourne</span><span class="src">{{ story.src }} · {{ story.age }}</span></div>
+          <div class="meta">{% if story.b %}<span class="chip">Breaking</span>{% elsif story.n %}<span class="chip new">New</span>{% endif %}<span>Melbourne</span><span class="src">{{ story.src }} · {{ story.age }}</span></div>
           <h2 class="hl">{{ story.h }}</h2>
           <p class="sm">{{ story.s }}</p>
         </article>
