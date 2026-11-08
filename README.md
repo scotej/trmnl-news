@@ -52,7 +52,23 @@ Optional **Variables** (same page, Variables tab):
 | `MAX_BYTES` | `5000` | webhook payload cap; automatically retries at 2000 (with shorter summaries) if TRMNL rejects it |
 
 ### 3. Run it
-Go to **Actions → News brief → Run workflow** to push a full brief now. After that it follows the schedule above.
+Go to **Actions → News brief → Run workflow** to push a full brief now.
+
+### 4. Trigger it from cron-job.org
+GitHub's `schedule` event never fired for this repo, so [cron-job.org](https://cron-job.org) starts the workflow instead. `news.py` still decides from Melbourne time what each run does.
+
+Create a fine-grained GitHub token for this repo only, with **Actions: Read and write**. Then create two cron-job.org jobs with these settings:
+
+| Setting | Value |
+|---|---|
+| URL | `https://api.github.com/repos/scotej/trmnl-news/actions/workflows/news.yml/dispatches` |
+| Method | `POST` |
+| Header | `Authorization: Bearer <token>` |
+| Header | `Accept: application/vnd.github+json` |
+| Body | `{"ref":"main","inputs":{"mode":"auto"}}` |
+| Time zone | `Australia/Melbourne` |
+
+Schedules: `*/10 6-7,17-23 * * 1-5` for weekdays and `*/10 7-23 * * 0,6` for weekends. When the token expires the screen stops updating, so replace it before then.
 
 ## Cost
 

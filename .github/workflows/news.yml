@@ -17,6 +17,11 @@ on:
     - cron: "*/10 0-12 * * 0,6"
     - cron: "0 13 * * 0,6"
   workflow_dispatch:
+    inputs:
+      # "auto" lets news.py pick the mode from local time, like a scheduled run. The
+      # external scheduler sends it; the Run workflow button stays a full refresh.
+      mode:
+        default: full
 
 concurrency:
   group: news
@@ -35,7 +40,7 @@ jobs:
           restore-keys: state-
       - run: python3 news.py
         env:
-          MODE: ${{ github.event_name == 'workflow_dispatch' && 'full' || '' }}
+          MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode != 'auto' && 'full' || '' }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           TRMNL_WEBHOOK_URL: ${{ secrets.TRMNL_WEBHOOK_URL }}
           OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
