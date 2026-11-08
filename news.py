@@ -78,13 +78,16 @@ WORLD_LIMITS = {
 LOCAL_LIMITS = (60, 150)
 LOCAL_COUNT = 2
 
-# Schedule, in local time. Full refreshes on the hour; breaking checks in between.
+# Schedule, in local time: (refresh hours, breaking-check windows) per weekday, Monday first.
+# Full refreshes on the hour; breaking checks in between.
 # Weekdays: 7:00, then nothing 7:40-17:00 (at work), then hourly 17:00-23:00.
+# Wednesdays start earlier: 6:00 and 7:00.
 # Weekends: hourly 7:00-23:00. Nothing 23:00-7:00.
-WEEKDAY_REFRESH_HOURS = [7, 17, 18, 19, 20, 21, 22, 23]
-WEEKEND_REFRESH_HOURS = list(range(7, 24))
-WEEKDAY_CHECK_WINDOWS = [((7, 0), (7, 40)), ((17, 0), (23, 0))]
-WEEKEND_CHECK_WINDOWS = [((7, 0), (23, 0))]
+EVENING_HOURS = [17, 18, 19, 20, 21, 22, 23]
+WEEKDAY = ([7] + EVENING_HOURS, [((7, 0), (7, 40)), ((17, 0), (23, 0))])
+WEDNESDAY = ([6, 7] + EVENING_HOURS, [((6, 0), (7, 40)), ((17, 0), (23, 0))])
+WEEKEND = (list(range(7, 24)), [((7, 0), (23, 0))])
+SCHEDULE = [WEEKDAY, WEEKDAY, WEDNESDAY, WEEKDAY, WEEKDAY, WEEKEND, WEEKEND]
 # GitHub can start scheduled jobs late or drop them; a refresh missed by up to this
 # much is still done by the next run.
 CATCH_UP = timedelta(minutes=40)
@@ -179,7 +182,7 @@ def clock(dt, now):
 
 
 def refresh_hours(day):
-    return WEEKDAY_REFRESH_HOURS if day.weekday() < 5 else WEEKEND_REFRESH_HOURS
+    return SCHEDULE[day.weekday()][0]
 
 
 def due_refresh(now, last_full):
@@ -214,7 +217,7 @@ def next_try(now):
 
 
 def in_check_window(now):
-    windows = WEEKDAY_CHECK_WINDOWS if now.weekday() < 5 else WEEKEND_CHECK_WINDOWS
+    windows = SCHEDULE[now.weekday()][1]
     t = (now.hour, now.minute)
     return any(start <= t < end for start, end in windows)
 
@@ -514,7 +517,7 @@ def main():
                     "Paused: monthly budget reached",
                     f"${state['spend']:.2f} of ${budget:.2f} spent in {now:%B}. Refreshes resume on 1 {next_month:%B}.",
                 )
-                push_error(webhook, error, now, next_month.replace(hour=WEEKEND_REFRESH_HOURS[0]), last_ok)
+                push_error(webhook, error, now, next_month.replace(hour=refresh_hours(next_month)[0]), last_ok)
             return
 
         try:

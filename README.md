@@ -13,9 +13,10 @@ A Reuters-first world + Melbourne news brief for a TRMNL X, run entirely on GitH
 | | Full refresh (`gpt-6.1-terra`) | Breaking-news checks (`gpt-6-luna`) |
 |---|---|---|
 | Mon–Fri | 7:00, then hourly 17:00–23:00 | every 10 min, 7:00–7:40 and 17:00–23:00 |
+| Wed | 6:00 and 7:00, then hourly 17:00–23:00 | every 10 min, 6:00–7:40 and 17:00–23:00 |
 | Sat–Sun | hourly 7:00–23:00 | every 10 min, 7:00–23:00 |
 
-Nothing runs 23:00–7:00, or 7:40–17:00 on weekdays.
+Nothing runs 23:00–7:00 (6:00 on Wednesdays), or 7:40–17:00 on weekdays.
 
 **Breaking checks:** each check fetches the feeds, which costs nothing. If there are new headlines, the cheap model compares them with what's on screen. If it is at least 80% confident there's major breaking news, it triggers a full refresh with that story flagged. Breaking refreshes are capped at 6 a day.
 

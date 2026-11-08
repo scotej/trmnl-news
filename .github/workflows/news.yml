@@ -7,6 +7,8 @@ on:
   schedule:
     # Mon-Fri 7:00-7:40 local (Sun-Thu evening UTC)
     - cron: "0,10,20,30 20,21 * * 0-4"
+    # Wed 6:00-7:40 local (Tue evening UTC)
+    - cron: "*/10 19-20 * * 2"
     # Mon-Fri 17:00-23:00 local
     - cron: "*/10 6-12 * * 1-5"
     - cron: "0 13 * * 1-5"
