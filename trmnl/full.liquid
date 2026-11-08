@@ -28,7 +28,7 @@
 
   /* Size and tone step down with importance. */
   .r1 { --h: 74; --s: 32; gap: calc(18 * var(--u)); }
-  .r1 .hl { line-height: 1.04; letter-spacing: -0.015em; color: #000000; }
+  .r1 .hl { line-height: 1.04; letter-spacing: -0.015em; color: #000000; font-size: calc(var(--h) * var(--u)); }
   .r1 .sm { line-height: 1.4; color: #222222; }
   .r1 .meta { color: #555555; }
   .r2 { --h: 46; --s: 28; }
@@ -43,12 +43,10 @@
   .n4 .r3 { --h: 40; --s: 28; }
   .n4 .r4 { --h: 37; --s: 27; }
 
-  .local { background: #DDDDDD; padding: calc(34 * var(--u)) calc(80 * var(--u)) calc(46 * var(--u)); display: flex; flex-direction: column; gap: calc(20 * var(--u)); }
-  .local-label { font-size: calc(20 * var(--u)); font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: #444444; }
-  .local-row { display: flex; gap: calc(56 * var(--u)); }
-  .local .st { flex: 1 1 0; min-width: 0; --h: 36; --s: 26; }
-  .local .hl { color: #000000; } .local .sm { color: #222222; } .local .meta { color: #555555; }
-  .local-rule { width: calc(2 * var(--u)); background: #AAAAAA; }
+  /* Melbourne: a grey tile at the foot of the right column. */
+  .col-r .st.mel { margin-top: calc(34 * var(--u)); padding: calc(26 * var(--u)) calc(30 * var(--u)) calc(30 * var(--u)); border-top: 0; background: #DDDDDD; --h: 30; --s: 23; }
+  .mel .hl { color: #000000; } .mel .sm { color: #222222; } .mel .meta { color: #444444; }
+  .mel .meta .src { color: #777777; }
 
   .err { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: calc(28 * var(--u)); margin: 0 calc(80 * var(--u)); padding-bottom: calc(120 * var(--u)); max-width: calc(1400 * var(--u)); }
   .err .chip { align-self: flex-start; font-size: calc(20 * var(--u)); font-weight: 600; text-transform: uppercase; }
@@ -101,29 +99,21 @@
           <p class="sm">{{ story.s }}</p>
         </article>
       {% endfor %}
-    </div>
-  </section>
-
-  {% if local.size > 0 %}
-  <section class="local">
-    <span class="local-label">Melbourne</span>
-    <div class="local-row">
-      {% for story in local %}
-        {% unless forloop.first %}<div class="local-rule"></div>{% endunless %}
-        <article class="st">
-          <div class="meta">{% if story.b %}<span class="chip">Breaking</span>{% endif %}<span>{{ story.src }} · {{ story.age }}</span></div>
+      {% for story in local limit: 1 %}
+        <article class="st mel">
+          <div class="meta">{% if story.b %}<span class="chip">Breaking</span>{% endif %}<span>Melbourne</span><span class="src">{{ story.src }} · {{ story.age }}</span></div>
           <h2 class="hl">{{ story.h }}</h2>
           <p class="sm">{{ story.s }}</p>
         </article>
       {% endfor %}
     </div>
   </section>
-  {% endif %}
 </div>
 
 <script>
   // Scale each column's type so its stories fill the space exactly, keeping the
-  // right column's top headline smaller than the left column's second one.
+  // right column's top headline smaller than the left column's second one. The lead
+  // headline keeps its design size; its summary takes up the slack instead.
   (function () {
     function fits(el) { return el.scrollHeight <= el.clientHeight + 1; }
     function fit(el, lo, hi) {
@@ -138,13 +128,33 @@
       return lo;
     }
     function size(el, prop) { return el ? parseFloat(getComputedStyle(el).getPropertyValue(prop)) : 0; }
+    // A headline gaining a line can leave a gap the whole-column scale can't close;
+    // let the column's bottom world story grow a little on its own to take it up.
+    function grow(col, story, lo, hi) {
+      if (!story || hi <= lo) return;
+      for (var i = 0; i < 12; i++) {
+        var mid = (lo + hi) / 2;
+        story.style.setProperty('--k', mid);
+        if (fits(col)) lo = mid; else hi = mid;
+      }
+      story.style.setProperty('--k', lo);
+    }
     function run() {
       var left = document.querySelector('.nb .col-l'), right = document.querySelector('.nb .col-r');
       if (!left || !right) return;
-      var kLeft = fit(left, 0.6, 1.4);
+      [].forEach.call(document.querySelectorAll('.nb .st'), function (s) { s.style.removeProperty('--k'); });
+      // The lead headline is fixed, so keep the second headline at most 75% of it.
+      var lead = size(left.querySelector('.r1'), '--h');
+      var leftMax = lead && size(left.querySelector('.r2'), '--h') ? Math.min(1.4, 0.75 * lead / size(left.querySelector('.r2'), '--h')) : 1.4;
+      var kLeft = fit(left, 0.6, leftMax);
       var second = size(left.querySelector('.r2'), '--h'), third = size(right.querySelector('.r3'), '--h');
       var cap = second && third ? Math.max(0.6, kLeft * second / third * 0.92) : 1.4;
-      fit(right, 0.6, Math.min(1.4, cap));
+      var kRight = fit(right, 0.6, Math.min(1.4, cap));
+      grow(left, left.querySelector('.r2'), kLeft, Math.min(kLeft * 1.25, leftMax));
+      // Then the lead's summary (its headline is fixed) takes whatever is left.
+      grow(left, left.querySelector('.r1'), kLeft, Math.max(kLeft, 1.35));
+      var world = right.querySelectorAll('.st:not(.mel)');
+      grow(right, world[world.length - 1], kRight, Math.min(kRight * 1.25, 1.4, cap));
     }
     // Re-fit once the web fonts arrive; their metrics differ from the fallback's.
     run();

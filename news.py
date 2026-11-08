@@ -70,13 +70,13 @@ MAX_AGE_HOURS = 36
 
 # Character limits (headline, summary) per slot, sized so each layout fills the screen.
 # The world list is 4 stories, or 5 on a heavy news day; the template lays them out
-# differently, so the lower slots get different room.
+# differently, so the lower slots get different room. The lead gets a three-sentence summary.
 WORLD_LIMITS = {
-    4: [(75, 240), (75, 200), (60, 220), (60, 220)],
-    5: [(75, 240), (75, 200), (55, 130), (55, 130), (55, 130)],
+    4: [(75, 420), (75, 200), (60, 200), (60, 200)],
+    5: [(75, 420), (75, 200), (55, 130), (55, 130), (55, 130)],
 }
-LOCAL_LIMITS = (60, 150)
-LOCAL_COUNT = 2
+LOCAL_LIMITS = (60, 170)
+LOCAL_COUNT = 1
 
 # Schedule, in local time: (refresh hours, breaking-check windows) per weekday, Monday first.
 # Full refreshes on the hour; breaking checks in between.
@@ -110,7 +110,7 @@ major breaking event Reuters hasn't covered yet. Strongly prioritize breaking an
 fast-developing news from the last ~12 hours, then the biggest stories of the day. Skip minor,
 lifestyle and sports items.
 
-MELBOURNE: pick the {local_n} most important stories for people living in Melbourne. Breaking
+MELBOURNE: pick the single most important story for people living in Melbourne. Breaking
 news first (emergencies, major crime, severe weather, transport disruption), then significant
 Melbourne or Victorian news (state government and politics, economy, housing, health, schools).
 Skip sports, celebrity, lifestyle, event listings, opinion and video-only items, and skip
@@ -118,13 +118,14 @@ national or world stories unless they directly affect Melbourne.
 {hint}
 For both lists merge headlines about the same event and order from most to least important.
 For each story write a plain, neutral headline and exactly two sentences of summary: what
-happened, then why it matters or what happens next. Write fluent, specific news prose that
+happened, then why it matters or what happens next. The lead world story (#1) gets three
+sentences instead, adding context or what comes next. Write fluent, specific news prose that
 draws on every related headline, and use most of each summary's limit (aim for 80-100% of
 it): the screen is sized for that much text. Only use facts present in the headlines.
 Keep within these character limits (headline / summary):
-  World, if 4 stories: #1 75/240, #2 75/200, #3-#4 60/220
-  World, if 5 stories: #1 75/240, #2 75/200, #3-#5 55/130
-  Melbourne: 60/150 each
+  World, if 4 stories: #1 75/420, #2 75/200, #3-#4 60/200
+  World, if 5 stories: #1 75/420, #2 75/200, #3-#5 55/130
+  Melbourne: 60/170
 
 For each story also give "src": the outlet tag of the headline it is mainly based on (prefer
 Reuters for world stories), "age": that headline's age in hours as a whole number, and "b": true
@@ -444,7 +445,6 @@ def push_error(webhook, error, now, retry, last_ok):
 
 def full_run(world, local, hint, model, webhook, now, max_bytes, state):
     prompt = BRIEF_PROMPT.format(
-        local_n=LOCAL_COUNT,
         hint=HINT.format(story=hint) if hint else "",
         world=format_headlines(world),
         local=format_headlines(local) or "(none)",
