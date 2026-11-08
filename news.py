@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reuters-first world + Melbourne news brief for a TRMNL display.
 
-Run every 10 minutes during active hours (see .github/workflows/news.yml). Each run
+Run every 10 minutes during active hours (see the README). Each run
 decides from Melbourne local time what to do:
 
   full   at each scheduled refresh: the smart model picks and summarizes the top
@@ -88,8 +88,8 @@ WEEKDAY = ([7] + EVENING_HOURS, [((7, 0), (7, 40)), ((17, 0), (23, 0))])
 WEDNESDAY = ([6, 7] + EVENING_HOURS, [((6, 0), (7, 40)), ((17, 0), (23, 0))])
 WEEKEND = (list(range(7, 24)), [((7, 0), (23, 0))])
 SCHEDULE = [WEEKDAY, WEEKDAY, WEDNESDAY, WEEKDAY, WEEKDAY, WEEKEND, WEEKEND]
-# GitHub can start scheduled jobs late or drop them; a refresh missed by up to this
-# much is still done by the next run.
+# A trigger can arrive late or get dropped; a refresh missed by up to this much is
+# still done by the next run.
 CATCH_UP = timedelta(minutes=40)
 
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"

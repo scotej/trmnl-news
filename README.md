@@ -1,6 +1,6 @@
 # trmnl-news
 
-A Reuters-first world + Melbourne news brief for a TRMNL X, run entirely on GitHub Actions.
+A Reuters-first world + Melbourne news brief for a TRMNL X, run on GitHub Actions.
 
 **Screen:** 4 world stories, or 5 on a heavy news day, laid out by importance. The lead has a large headline and a three-sentence summary, the second story sits under it, and the rest run down a narrower right column. Size and grey tone step down with each story. The single most important Melbourne story sits in a grey tile at the foot of the right column. A script in the template scales the type so both columns fill their space: the lead headline keeps its size, and its summary absorbs any slack. Every story shows its source and age. A black Breaking tag marks major news from the last few hours, and a grey New tag marks stories that weren't on the previous screen. The header shows the date, the last update and the next scheduled refresh.
 
@@ -20,7 +20,7 @@ Nothing runs 23:00–7:00 (6:00 on Wednesdays), or 7:40–17:00 on weekdays.
 
 **Breaking checks:** each check fetches the feeds, which costs nothing. If there are new headlines, the cheap model compares them with what's on screen. If it is at least 80% confident there's major breaking news, it triggers a full refresh with that story flagged. Breaking refreshes are capped at 6 a day.
 
-**Missed runs:** GitHub sometimes starts scheduled jobs late or skips them. A missed refresh is done by the next run within 40 minutes.
+**Missed runs:** a trigger can arrive late or get missed. A missed refresh is done by the next run within 40 minutes.
 
 ## Setup
 
