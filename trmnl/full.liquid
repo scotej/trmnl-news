@@ -152,7 +152,7 @@
       var kRight = fit(right, 0.6, Math.min(1.4, cap));
       grow(left, left.querySelector('.r2'), kLeft, Math.min(kLeft * 1.25, leftMax));
       // Then the lead's summary (its headline is fixed) takes whatever is left.
-      grow(left, left.querySelector('.r1'), kLeft, Math.max(kLeft, 1.35));
+      grow(left, left.querySelector('.r1'), kLeft, Math.max(kLeft, 1.5));
       var world = right.querySelectorAll('.st:not(.mel)');
       grow(right, world[world.length - 1], kRight, Math.min(kRight * 1.25, 1.4, cap));
     }
