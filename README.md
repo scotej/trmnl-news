@@ -65,6 +65,7 @@ Create a fine-grained GitHub token for this repo only, with **Actions: Read and 
 | Method | `POST` |
 | Header | `Authorization: Bearer <token>` |
 | Header | `Accept: application/vnd.github+json` |
+| Header | `Content-Type: application/json` |
 | Body | `{"ref":"main","inputs":{"mode":"auto"}}` |
 | Time zone | `Australia/Melbourne` |
 
