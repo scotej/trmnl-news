@@ -1,8 +1,10 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap">
 <style>
-  /* Designed at 1872 × 1404 (TRMNL X); --u scales every measurement to the render width.
-     Greys are all on the panel's 16 levels. */
-  .nb { --u: calc(100vw / 1872); position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; overflow: hidden; background: #FFFFFF; color: #000000; font-family: 'Inter', system-ui, sans-serif; }
+  /* Designed at 1872 × 1404 (TRMNL X); --u scales every measurement to the screen's width.
+     TRMNL renders inside a scaled box narrower than the window, so the unit comes from
+     .nb's own width (container units), not the viewport. Greys are all on the panel's 16 levels. */
+  .nb { --u: calc(100vw / 1872); container-type: size; position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; overflow: hidden; background: #FFFFFF; color: #000000; font-family: 'Inter', system-ui, sans-serif; }
+  @supports (width: 1cqw) { .nb { --u: calc(100cqw / 1872); } }
   .nb * { box-sizing: border-box; margin: 0; }
   .nb-head { display: flex; justify-content: space-between; align-items: baseline; margin: 0 calc(80 * var(--u)); padding: calc(56 * var(--u)) 0 calc(20 * var(--u)); border-bottom: calc(3 * var(--u)) solid #000000; }
   .nb-date { font-family: 'Newsreader', Georgia, serif; font-size: calc(38 * var(--u)); font-weight: 600; letter-spacing: -0.01em; }

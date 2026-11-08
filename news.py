@@ -335,8 +335,14 @@ def chat_json(prompt, model, max_tokens):
 
 
 def clip(text, length):
+    """Shorten to at most length characters, at a word boundary."""
     text = " ".join(str(text).split())
-    return text if len(text) <= length else text[: length - 1].rstrip() + "…"
+    if len(text) <= length:
+        return text
+    cut = text[: length - 1]
+    if " " in cut:
+        cut = cut[: cut.rfind(" ")]
+    return cut.rstrip(" ,;:-–—") + "…"
 
 
 def story(s, limits):
@@ -346,7 +352,8 @@ def story(s, limits):
         age = 1
     return {
         "h": clip(s.get("h", ""), limits[0]),
-        "s": clip(s.get("s", ""), limits[1]),
+        # The template's fit script absorbs a little overflow, so only clip well past the target.
+        "s": clip(s.get("s", ""), int(limits[1] * 1.15)),
         "src": clip(s.get("src") or "", 12),
         "age": f"{age}h",
         "b": bool(s.get("b")),
