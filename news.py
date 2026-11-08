@@ -118,7 +118,9 @@ national or world stories unless they directly affect Melbourne.
 {hint}
 For both lists merge headlines about the same event and order from most to least important.
 For each story write a plain, neutral headline and exactly two sentences of summary: what
-happened, then why it matters or what happens next. Only use facts present in the headlines.
+happened, then why it matters or what happens next. Write fluent, specific news prose that
+draws on every related headline, and use most of each summary's limit (aim for 80-100% of
+it): the screen is sized for that much text. Only use facts present in the headlines.
 Keep within these character limits (headline / summary):
   World, if 4 stories: #1 75/240, #2 75/200, #3-#4 60/220
   World, if 5 stories: #1 75/240, #2 75/200, #3-#5 55/130
