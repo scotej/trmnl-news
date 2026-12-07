@@ -19,19 +19,38 @@ jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      # Lets the job ask GitHub for a short-lived identity token, which Claude accepts
+      # in place of an API key (workload identity federation, see the README).
+      id-token: write
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      # Every package is pinned by hash, so a tampered release can't run in a job that can sign in to Claude.
+      - run: pip install --require-hashes -r requirements.txt
       - uses: actions/cache/restore@v4
         with:
           path: state.json
           key: state-${{ github.run_id }}
           restore-keys: state-
+      # The token is only valid for this repo's main branch and expires in about 5 minutes.
+      - name: Get identity token for Claude
+        run: |
+          curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" \
+            | jq -r .value > "$RUNNER_TEMP/claude-identity-token"
       - run: python3 news.py
         env:
           MODE: ${{ inputs.mode }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_IDENTITY_TOKEN_FILE: ${{ runner.temp }}/claude-identity-token
           TRMNL_WEBHOOK_URL: ${{ secrets.TRMNL_WEBHOOK_URL }}
-          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
           CHECK_MODEL: ${{ vars.CHECK_MODEL }}
           MONTHLY_BUDGET: ${{ vars.MONTHLY_BUDGET }}
           BREAKING_THRESHOLD: ${{ vars.BREAKING_THRESHOLD }}

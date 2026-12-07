@@ -10,7 +10,7 @@ A Reuters-first world + Melbourne news brief for a TRMNL X, run on GitHub Action
 
 ## Schedule (Melbourne time)
 
-| | Full refresh (`gpt-6.1-terra`) | Breaking-news checks (`gpt-6-luna`) |
+| | Full refresh (`claude-opus-5-5`) | Breaking-news checks (`claude-haiku-5-5`) |
 |---|---|---|
 | Mon–Fri | 7:00, then hourly 17:00–23:00 | every 10 min, 7:00–7:40 and 17:00–23:00 |
 | Wed | 6:00 and 7:00, then hourly 17:00–23:00 | every 10 min, 6:00–7:40 and 17:00–23:00 |
@@ -32,29 +32,57 @@ Nothing runs 23:00–7:00 (6:00 on Wednesdays), or 7:40–17:00 on weekdays.
 5. Make it the only plugin in the device's **Playlist**.
 6. In the device settings, set the **refresh rate** to 10 minutes so breaking updates show up promptly. Optionally turn on **sleep mode** from 23:00 to 7:00.
 
-### 2. Add GitHub secrets
+### 2. Connect Claude (no API key)
+The workflow signs in to Claude with workload identity federation. Each run gets a signed identity token from GitHub that lasts about 5 minutes, and Claude swaps it for an access token that lasts at most 10. No key is stored anywhere, so nothing can leak, and there's nothing to rotate or renew.
+
+In the [Claude Console](https://platform.claude.com) (you need the admin role):
+
+1. **Optional, as a spending backstop:** create a workspace called `trmnl-news` and give it a monthly spend limit, such as $60.
+2. Go to **Settings → Workload identity → Connect workload → GitHub Actions** and follow the wizard. Use these settings:
+
+   | Setting | Value |
+   |---|---|
+   | Issuer | GitHub (`https://token.actions.githubusercontent.com`), discovery mode |
+   | Service account | a new one called `trmnl-news`, added as a member of that workspace |
+   | Subject prefix | `repo:scotej/trmnl-news:ref:refs/heads/main` |
+   | Claims | `repository` = `scotej/trmnl-news`, `ref` = `refs/heads/main` |
+   | Audience | `https://api.anthropic.com` |
+   | Workspace | `trmnl-news` (or Default if you skipped the workspace) |
+   | Scope | `workspace:inference` (Messages API only) |
+   | Token lifetime | 600 seconds |
+
+   The subject is matched as a prefix, so pin `ref` exactly too. Otherwise a branch named `main-anything` would also match.
+3. Copy the rule ID (`fdrl_…`) and your organization ID (on the Organization page) into these GitHub **Variables** (not secrets, since neither is sensitive): **Settings → Secrets and variables → Actions → Variables**.
+
+| Variable | Value |
+|---|---|
+| `ANTHROPIC_FEDERATION_RULE_ID` | `fdrl_…` |
+| `ANTHROPIC_ORGANIZATION_ID` | your organization's UUID |
+
+This keeps working until you delete the rule or the service account, or rename the repository, its owner or the `main` branch. After a rename, update the rule's subject and claims to match.
+
+### 3. Add GitHub secrets
 **Settings → Secrets and variables → Actions:**
 
 | Secret | Value |
 |---|---|
-| `OPENAI_API_KEY` | your OpenAI API key |
 | `TRMNL_WEBHOOK_URL` | the webhook URL from step 1 |
 
 Optional **Variables** (same page, Variables tab):
 
 | Variable | Default | |
 |---|---|---|
-| `OPENAI_MODEL` | `gpt-6.1-terra` | model that writes the brief |
-| `CHECK_MODEL` | `gpt-6-luna` | cheap breaking-news checker |
-| `MONTHLY_BUDGET` | `18` | USD; OpenAI calls stop for the month once tracked spend reaches this |
+| `CLAUDE_MODEL` | `claude-opus-5-5` | model that writes the brief |
+| `CHECK_MODEL` | `claude-haiku-5-5` | cheap breaking-news checker |
+| `MONTHLY_BUDGET` | `40` | USD; Claude calls stop for the month once tracked spend reaches this |
 | `BREAKING_THRESHOLD` | `0.8` | checker confidence needed to trigger a refresh |
 | `MAX_BREAKING_RUNS` | `6` | breaking-triggered refreshes per day |
 | `MAX_BYTES` | `5000` | webhook payload cap; automatically retries at 2000 (with shorter summaries) if TRMNL rejects it |
 
-### 3. Run it
+### 4. Run it
 Go to **Actions → News brief → Run workflow** to push a full brief now.
 
-### 4. Trigger it from cron-job.org
+### 5. Trigger it from cron-job.org
 GitHub's `schedule` event never fired for this repo, so [cron-job.org](https://cron-job.org) starts the workflow instead. `news.py` still decides from Melbourne time what each run does.
 
 Create a fine-grained GitHub token for this repo only, with **Actions: Read and write**. Then create two cron-job.org jobs with these settings:
@@ -73,18 +101,25 @@ Schedules: `*/10 6-7,17-23 * * 1-5` for weekdays and `*/10 7-23 * * 0,6` for wee
 
 ## Cost
 
-- **Full refreshes:** about 320 a month at roughly 2–3¢ each, so about $7–10.
-- **Breaking checks:** about 1,400 a month at under 0.1¢ each, so under $0.50. A check with no new headlines makes no API call.
-- **Breaking refreshes:** usually $0–1, at most about $5 with the 6-a-day cap.
+These are estimates. Each run logs its actual token use and cost in the Actions log.
 
-Expect about **$8–12 a month**. The script tracks spend from token usage and stops at `MONTHLY_BUDGET` ($18).
+- **Full refreshes:** about 320 a month at roughly 8–11¢ each with Claude Opus 5.5, so about $25–35.
+- **Breaking checks:** about 1,400 a month at well under 0.1¢ each with Claude Haiku 5.5, so under $1. A check with no new headlines makes no API call.
+- **Breaking refreshes:** usually $0–3, at most about $20 with the 6-a-day cap.
 
-That tracking lives in the Actions cache, which can occasionally be evicted. For a hard backstop, also set a monthly budget on the OpenAI project that owns the key.
+Expect about **$25–40 a month**. The script tracks spend from token usage and stops at `MONTHLY_BUDGET` ($40). Switching `CLAUDE_MODEL` to `claude-sonnet-5-5` roughly halves the cost.
+
+That tracking lives in the Actions cache, which can occasionally be evicted. For a hard backstop, set a spend limit on the Claude workspace (setup step 2).
 
 **GitHub Actions minutes:** about 2,070 jobs a month, each billed as at least a minute. That fits in GitHub Pro's 3,000 private-repo minutes (included in the Student Developer Pack); the free plan's 2,000 would run out late in the month.
 
 ## Local test
 
 ```sh
-OPENAI_API_KEY=sk-... MODE=full python3 news.py   # prints the payload, doesn't push
+pip install -r requirements.txt
+ANTHROPIC_API_KEY=sk-ant-... MODE=full python3 news.py   # prints the payload, doesn't push
 ```
+
+Instead of an API key you can sign in once with `ant auth login`.
+
+`requirements.txt` pins every package by hash. To update the SDK, change the version in `requirements.in`, then regenerate the lock with the command at the top of `requirements.txt`.

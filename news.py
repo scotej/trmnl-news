@@ -14,13 +14,17 @@ decides from Melbourne local time what to do:
 State (what's on screen, headlines already seen, this month's spend) is kept in
 STATE_FILE between runs.
 
+Claude credentials come from the environment. On GitHub Actions that is workload identity
+federation (ANTHROPIC_FEDERATION_RULE_ID, ANTHROPIC_ORGANIZATION_ID and
+ANTHROPIC_IDENTITY_TOKEN_FILE; see the README), so no API key is stored anywhere. Locally,
+ANTHROPIC_API_KEY or an `ant auth login` profile works.
+
 Environment:
-  OPENAI_API_KEY      required
   TRMNL_WEBHOOK_URL   plugin webhook URL; if unset, the payload is printed instead
   MODE                "full" to force a full run now (otherwise picked from the schedule)
-  OPENAI_MODEL        smart model, default: gpt-6.1-terra
-  CHECK_MODEL         cheap breaking-news model, default: gpt-6-luna
-  MONTHLY_BUDGET      USD; stop calling OpenAI once this month's spend reaches it, default: 18
+  CLAUDE_MODEL        model that writes the brief, default: claude-opus-5-5
+  CHECK_MODEL         cheap breaking-news model, default: claude-haiku-5-5
+  MONTHLY_BUDGET      USD; stop calling Claude once this month's spend reaches it, default: 40
   BREAKING_THRESHOLD  confidence needed to trigger a breaking run, default: 0.8
   MAX_BREAKING_RUNS   breaking-triggered full runs allowed per day, default: 6
   MAX_BYTES           webhook payload cap, default: 5000 (falls back to 2000 if TRMNL rejects it)
@@ -28,6 +32,7 @@ Environment:
   STATE_FILE          default: state.json
 """
 
+import functools
 import json
 import os
 import sys
@@ -38,6 +43,8 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from zoneinfo import ZoneInfo
+
+import anthropic
 
 GOOGLE_NEWS = "https://news.google.com/rss"
 US_EDITION = {"hl": "en-US", "gl": "US", "ceid": "US:en"}
@@ -92,11 +99,13 @@ SCHEDULE = [WEEKDAY, WEEKDAY, WEDNESDAY, WEEKDAY, WEEKDAY, WEEKEND, WEEKEND]
 # still done by the next run.
 CATCH_UP = timedelta(minutes=40)
 
-OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 # USD per 1M (input, output) tokens, for the monthly budget. Unknown models are
 # assumed to cost FALLBACK_PRICE so the budget errs on the safe side.
-PRICES = {"gpt-6.1-terra": (1.00, 5.00), "gpt-6-luna": (0.10, 0.50)}
-FALLBACK_PRICE = (2.00, 10.00)
+PRICES = {"claude-opus-5-5": (4.00, 20.00), "claude-sonnet-5-5": (2.00, 10.00), "claude-haiku-5-5": (0.10, 0.50)}
+FALLBACK_PRICE = (8.00, 40.00)
+# Models that can hand a request they decline to another model instead of failing
+# (a headline about a cyberattack can trip a safety filter). Haiku can't.
+REFUSAL_FALLBACK = {"claude-opus-5-5", "claude-sonnet-5-5"}
 USER_AGENT = "Mozilla/5.0 (trmnl-news)"
 
 BRIEF_PROMPT = """You are the editor of a news brief shown on an e-ink screen to someone in Melbourne.
@@ -165,6 +174,33 @@ Routine news, follow-ups to stories already on screen, business deals, politics 
 sports and opinion do not count. Most checks should return false.
 
 Return JSON only: {{"breaking": true or false, "confidence": 0.0 to 1.0, "story": "the headline, or empty"}}"""
+
+# Structured outputs: Claude's reply is guaranteed to parse and match these.
+STORY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "h": {"type": "string"},
+        "s": {"type": "string"},
+        "src": {"type": "string"},
+        "age": {"type": "integer"},
+        "b": {"type": "boolean"},
+        "n": {"type": "boolean"},
+    },
+    "required": ["h", "s", "src", "age", "b", "n"],
+    "additionalProperties": False,
+}
+BRIEF_SCHEMA = {
+    "type": "object",
+    "properties": {"world": {"type": "array", "items": STORY_SCHEMA}, "local": {"type": "array", "items": STORY_SCHEMA}},
+    "required": ["world", "local"],
+    "additionalProperties": False,
+}
+CHECK_SCHEMA = {
+    "type": "object",
+    "properties": {"breaking": {"type": "boolean"}, "confidence": {"type": "number"}, "story": {"type": "string"}},
+    "required": ["breaking", "confidence", "story"],
+    "additionalProperties": False,
+}
 
 
 class BriefError(Exception):
@@ -295,47 +331,53 @@ def format_headlines(feeds):
     return "\n".join(f"[{outlet}, {age:.0f}h ago] {title}" for outlet, items in feeds.items() for title, age in items)
 
 
-# --- OpenAI -----------------------------------------------------------------
+# --- Claude -----------------------------------------------------------------
 
 
-def chat_json(prompt, model, max_tokens):
+@functools.cache
+def claude():
+    """One client per run, so a breaking run's two calls share one federated sign-in."""
+    # Two attempts of at most 2 minutes each fit inside the job's 5-minute limit, so a
+    # stuck request still ends with the error screen rather than a killed job.
+    return anthropic.Anthropic(timeout=120, max_retries=1)
+
+
+def chat_json(prompt, model, max_tokens, schema, effort):
     """Send one prompt, return (parsed JSON reply, cost in USD)."""
-    body = {
+    request = {
         "model": model,
-        "response_format": {"type": "json_object"},
-        "max_completion_tokens": max_tokens,
+        "max_tokens": max_tokens,
+        "output_config": {"effort": effort, "format": {"type": "json_schema", "schema": schema}},
         "messages": [{"role": "user", "content": prompt}],
     }
     try:
-        raw = json.loads(
-            http(
-                OPENAI_URL,
-                data=json.dumps(body).encode(),
-                headers={
-                    "Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}",
-                    "Content-Type": "application/json",
-                },
-                timeout=180,
-            )
-        )
-    except urllib.error.HTTPError as e:
-        try:
-            message = json.loads(e.read())["error"]["message"]
-        except Exception:
-            message = e.reason
-        raise BriefError("OpenAI request failed", f"{e.code}: {message}") from e
-    except (urllib.error.URLError, TimeoutError) as e:
-        raise BriefError("OpenAI unreachable", str(getattr(e, "reason", e))) from e
-    usage = raw.get("usage", {})
-    tokens_in, tokens_out = usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
-    price_in, price_out = PRICES.get(model, FALLBACK_PRICE)
+        if model in REFUSAL_FALLBACK:
+            response = claude().beta.messages.create(**request, betas=["server-side-fallback-2026-07-01"], fallbacks="default")
+        else:
+            response = claude().messages.create(**request)
+    except anthropic.APIStatusError as e:
+        error = e.body.get("error") if isinstance(e.body, dict) else None
+        message = error.get("message") if isinstance(error, dict) else None
+        raise BriefError("Claude request failed", f"{e.status_code}: {message or e.message}") from e
+    except anthropic.APIConnectionError as e:
+        raise BriefError("Claude unreachable", str(e)) from e
+    except anthropic.AnthropicError as e:
+        # Credential problems, e.g. the federation rule rejecting this run's identity token.
+        raise BriefError("Claude sign-in failed", str(e)) from e
+    # A declined request may be answered by a fallback model; bill at whichever ran.
+    tokens_in, tokens_out = response.usage.input_tokens, response.usage.output_tokens
+    price_in, price_out = PRICES.get(response.model) or PRICES.get(model, FALLBACK_PRICE)
     cost = (tokens_in * price_in + tokens_out * price_out) / 1e6
-    print(f"{model}: {tokens_in} in, {tokens_out} out, ${cost:.4f}", file=sys.stderr)
-    try:
-        return json.loads(raw["choices"][0]["message"]["content"]), cost
-    except (KeyError, IndexError, TypeError, ValueError) as e:
-        finish = (raw.get("choices") or [{}])[0].get("finish_reason")
-        raise BriefError("Unexpected response from the model", f"{model} didn't return valid JSON (finish reason: {finish}).") from e
+    print(f"{response.model}: {tokens_in} in, {tokens_out} out, ${cost:.4f}", file=sys.stderr)
+    if response.stop_reason == "end_turn":
+        try:
+            return json.loads(next(b.text for b in response.content if b.type == "text")), cost
+        except (StopIteration, ValueError):
+            pass
+    raise BriefError(
+        "Unexpected response from the model",
+        f"{response.model} didn't return valid JSON (stop reason: {response.stop_reason}).",
+    )
 
 
 # --- payload ----------------------------------------------------------------
@@ -458,7 +500,7 @@ def full_run(world, local, hint, model, webhook, now, max_bytes, state):
         local=format_headlines(local) or "(none)",
         previous="\n".join(state.get("shown") or []) or "(none)",
     )
-    result, cost = chat_json(prompt, model, 10000)
+    result, cost = chat_json(prompt, model, 16000, BRIEF_SCHEMA, "medium")
     state["spend"] += cost
     world_stories = result.get("world") or []
     if not isinstance(world_stories, list) or len(world_stories) < 3:
@@ -480,7 +522,7 @@ def breaking_check(new, model, threshold, state):
         shown="\n".join(f"- {h}" for h in state.get("shown", [])) or "(nothing yet)",
         new=format_headlines(new),
     )
-    result, cost = chat_json(prompt, model, 2000)
+    result, cost = chat_json(prompt, model, 4000, CHECK_SCHEMA, "low")
     state["spend"] += cost
     confidence = float(result.get("confidence") or 0)
     print(f"Breaking check: {result.get('breaking')} ({confidence:.2f}) {result.get('story', '')}", file=sys.stderr)
@@ -490,12 +532,9 @@ def breaking_check(new, model, threshold, state):
 
 
 def main():
-    if not os.environ.get("OPENAI_API_KEY"):
-        sys.exit("OPENAI_API_KEY is not set")
-
-    model = os.environ.get("OPENAI_MODEL") or "gpt-6.1-terra"
-    check_model = os.environ.get("CHECK_MODEL") or "gpt-6-luna"
-    budget = float(os.environ.get("MONTHLY_BUDGET") or "18")
+    model = os.environ.get("CLAUDE_MODEL") or "claude-opus-5-5"
+    check_model = os.environ.get("CHECK_MODEL") or "claude-haiku-5-5"
+    budget = float(os.environ.get("MONTHLY_BUDGET") or "40")
     threshold = float(os.environ.get("BREAKING_THRESHOLD") or "0.8")
     max_breaking = int(os.environ.get("MAX_BREAKING_RUNS") or "6")
     max_bytes = int(os.environ.get("MAX_BYTES") or "5000")
