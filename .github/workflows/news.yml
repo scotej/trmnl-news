@@ -1,12 +1,11 @@
 name: News brief
 
-# cron-job.org starts this every 10 minutes during the active windows in Melbourne
-# (see the README); news.py decides from local time whether to do a full refresh,
+# An external scheduler starts this; news.py decides whether to do a full refresh,
 # a breaking-news check, or nothing.
 on:
   workflow_dispatch:
     inputs:
-      # "auto" lets news.py pick the mode from local time. The external scheduler
+      # "auto" lets news.py pick the mode. The external scheduler
       # sends it; the Run workflow button stays a full refresh.
       mode:
         default: full
@@ -22,7 +21,7 @@ jobs:
     permissions:
       contents: read
       # Lets the job ask GitHub for a short-lived identity token, which Claude accepts
-      # in place of an API key (workload identity federation, see the README).
+      # in place of an API key (workload identity federation).
       id-token: write
     steps:
       - uses: actions/checkout@v4
@@ -50,6 +49,8 @@ jobs:
           ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
           ANTHROPIC_IDENTITY_TOKEN_FILE: ${{ runner.temp }}/claude-identity-token
           TRMNL_WEBHOOK_URL: ${{ secrets.TRMNL_WEBHOOK_URL }}
+          SCHEDULE: ${{ secrets.SCHEDULE }}
+          TIMEZONE: ${{ secrets.TIMEZONE }}
           CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
           CHECK_MODEL: ${{ vars.CHECK_MODEL }}
           MONTHLY_BUDGET: ${{ vars.MONTHLY_BUDGET }}

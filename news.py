@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Reuters-first world + Melbourne news brief for a TRMNL display.
 
-Run every 10 minutes during active hours (see the README). Each run
-decides from Melbourne local time what to do:
+Start it every 10 minutes. Each run decides from the schedule what to do:
 
   full   at each scheduled refresh: the smart model picks and summarizes the top
          stories and the result is pushed to TRMNL.
@@ -16,7 +15,7 @@ STATE_FILE between runs.
 
 Claude credentials come from the environment. On GitHub Actions that is workload identity
 federation (ANTHROPIC_FEDERATION_RULE_ID, ANTHROPIC_ORGANIZATION_ID and
-ANTHROPIC_IDENTITY_TOKEN_FILE; see the README), so no API key is stored anywhere. Locally,
+ANTHROPIC_IDENTITY_TOKEN_FILE), so no API key is stored anywhere. Locally,
 ANTHROPIC_API_KEY or an `ant auth login` profile works.
 
 Environment:
@@ -28,7 +27,8 @@ Environment:
   BREAKING_THRESHOLD  confidence needed to trigger a breaking run, default: 0.8
   MAX_BREAKING_RUNS   breaking-triggered full runs allowed per day, default: 6
   MAX_BYTES           webhook payload cap, default: 5000 (falls back to 2000 if TRMNL rejects it)
-  TIMEZONE            default: Australia/Melbourne
+  SCHEDULE            JSON, see EXAMPLE_SCHEDULE; when to refresh and check
+  TIMEZONE            of the schedule, default: UTC
   STATE_FILE          default: state.json
 """
 
@@ -85,16 +85,20 @@ WORLD_LIMITS = {
 LOCAL_LIMITS = (60, 170)
 LOCAL_COUNT = 1
 
-# Schedule, in local time: (refresh hours, breaking-check windows) per weekday, Monday first.
-# Full refreshes on the hour; breaking checks in between.
-# Weekdays: 7:00, then nothing 7:40-17:00 (at work), then hourly 17:00-23:00.
-# Wednesdays start earlier: 6:00 and 7:00.
-# Weekends: hourly 7:00-23:00. Nothing 23:00-7:00.
-EVENING_HOURS = [17, 18, 19, 20, 21, 22, 23]
-WEEKDAY = ([7] + EVENING_HOURS, [((7, 0), (7, 40)), ((17, 0), (23, 0))])
-WEDNESDAY = ([6, 7] + EVENING_HOURS, [((6, 0), (7, 40)), ((17, 0), (23, 0))])
-WEEKEND = (list(range(7, 24)), [((7, 0), (23, 0))])
-SCHEDULE = [WEEKDAY, WEEKDAY, WEDNESDAY, WEEKDAY, WEEKDAY, WEEKEND, WEEKEND]
+# When to run, per weekday from Monday, in TIMEZONE: [refresh hours, [[check from, check until], ...]].
+# This is an example; set your own in the SCHEDULE secret.
+EXAMPLE_SCHEDULE = [[[8, 12, 18], [["08:00", "18:00"]]]] * 7
+
+
+def load_schedule(text):
+    days = json.loads(text) if text else EXAMPLE_SCHEDULE
+    if len(days) != 7 or not all(hours for hours, _ in days):
+        raise ValueError("SCHEDULE needs seven days with at least one refresh hour each")
+    minute = lambda clock: tuple(int(part) for part in clock.split(":"))
+    return [(sorted(hours), [(minute(start), minute(end)) for start, end in windows]) for hours, windows in days]
+
+
+SCHEDULE = load_schedule(os.environ.get("SCHEDULE"))
 # A trigger can arrive late or get dropped; a refresh missed by up to this much is
 # still done by the next run.
 CATCH_UP = timedelta(minutes=40)
@@ -538,7 +542,7 @@ def main():
     threshold = float(os.environ.get("BREAKING_THRESHOLD") or "0.8")
     max_breaking = int(os.environ.get("MAX_BREAKING_RUNS") or "6")
     max_bytes = int(os.environ.get("MAX_BYTES") or "5000")
-    tz = os.environ.get("TIMEZONE") or "Australia/Melbourne"
+    tz = os.environ.get("TIMEZONE") or "UTC"
     state_file = os.environ.get("STATE_FILE") or "state.json"
     webhook = os.environ.get("TRMNL_WEBHOOK_URL")
 
@@ -559,9 +563,9 @@ def main():
         elif in_check_window(now):
             mode = "check"
         else:
-            print(f"{now:%a %H:%M}: outside schedule, nothing to do", file=sys.stderr)
+            print("Nothing to do now", file=sys.stderr)
             return
-    print(f"{now:%a %H:%M}: {mode} run, ${state['spend']:.2f} spent this month", file=sys.stderr)
+    print(f"{mode} run, ${state['spend']:.2f} spent this month", file=sys.stderr)
 
     try:
         if state["spend"] >= budget:
